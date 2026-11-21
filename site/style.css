@@ -1,0 +1,70 @@
+:root { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #000;
+  color: #efefef;
+  font: 17px/1.6 Inter, system-ui, sans-serif;
+}
+
+main {
+  min-height: 100svh;
+  padding: 24px;
+  display: grid;
+  gap: 24px;
+  align-content: center;
+}
+
+h1 { margin: 0; font: 700 34px/1.2 "IBM Plex Mono", monospace; letter-spacing: 0.04em; }
+
+.sub { margin: 4px 0 20px; font: 15px/1.5 "IBM Plex Mono", monospace; color: rgb(239 239 239 / 0.6); }
+
+.intro p:last-child { margin: 0; max-width: 34ch; }
+
+/* the sample's frame: 4 views of 144 x 160 with lines, at 4x (tools/record_demo.py) */
+.demo {
+  position: relative;
+  justify-self: center;
+  width: min(100%, (100svh - 48px) * 1168 / 1296);
+}
+
+video { display: block; width: 100%; aspect-ratio: 1168 / 1296; background: #000; }
+
+.demo.on video { filter: brightness(0.55); }
+
+.live {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.live[hidden] { display: none; }
+
+.play {
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 72px;
+  border: 1px solid #efefef;
+  color: #efefef;
+  background: rgb(0 0 0 / 0.6);
+  font-weight: 600;
+  font-size: 22px;
+  text-decoration: none;
+}
+
+.play:hover, .play:focus-visible { background: #efefef; color: #000; outline: none; }
+
+.play[hidden] { display: none; }
+
+#seats { margin: 0; padding: 2px 10px; font-size: 15px; color: rgb(239 239 239 / 0.85);
+  background: rgb(0 0 0 / 0.75); }
+
+@media (min-width: 900px) {
+  main { grid-template-columns: 340px 1fr; align-items: center; gap: 40px; }
+}

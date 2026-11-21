@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuse: Bomberman drawn by a world model</title>
+<meta name="description" content="Four bots play Bomberman. A 31.5M-parameter world model draws all four players' views from their button presses.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fuse-world-model.vercel.app/">
+<meta property="og:title" content="Fuse: Bomberman drawn by a world model">
+<meta property="og:description" content="Four bots play Bomberman. A 31.5M-parameter world model draws all four players' views from their button presses.">
+<meta property="og:image" content="https://fuse-world-model.vercel.app/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Four Bomberman player views drawn by the world model">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Fuse: Bomberman drawn by a world model">
+<meta name="twitter:description" content="Four bots play Bomberman. A 31.5M-parameter world model draws all four players' views from their button presses.">
+<meta name="twitter:image" content="https://fuse-world-model.vercel.app/og.png">
+<meta name="twitter:image:alt" content="Four Bomberman player views drawn by the world model">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <section class="intro">
+    <h1>FUSE</h1>
+    <p class="sub">A multiplayer world model of Bomberman</p>
+    <p>Four players, one 31.5M-parameter model. It draws every player's view in real time at
+      20 fps from the keys that the players press. When it loses your bomber, it starts again
+      from the real game.</p>
+  </section>
+  <section class="demo" id="demo">
+    <video src="media/sample.mp4" poster="media/sample.jpg" autoplay muted loop playsinline
+      aria-label="A recorded sample: the four players' views, drawn by the model"></video>
+    <div class="live" id="live" hidden>
+      <a class="play" id="play" href="https://ryan.moose-smelt.ts.net:8443/">Play</a>
+      <p id="seats"></p>
+    </div>
+  </section>
+</main>
+<script src="/main.js"></script>
+</body>
+</html>
