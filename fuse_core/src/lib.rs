@@ -3,6 +3,7 @@
 
 pub mod bots;
 pub mod game;
+#[cfg(feature = "python")]
 pub mod python;
 pub mod rules;
 pub mod state;
@@ -10,8 +11,10 @@ pub mod state;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "python")]
 use pyo3::prelude::*;
 
+#[cfg(feature = "python")]
 #[pymodule]
 fn fuse_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(python::play, m)?)?;

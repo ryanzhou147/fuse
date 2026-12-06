@@ -7,10 +7,14 @@ edition = "2021"
 name = "fuse_core"
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["python"]
+python = ["dep:pyo3", "dep:numpy", "dep:rayon"]  # the Python module; fuse_web builds without it
+
 [dependencies]
-pyo3 = "0.30"
-numpy = "0.30"
-rayon = "1.12"
+pyo3 = { version = "0.30", optional = true }
+numpy = { version = "0.30", optional = true }
+rayon = { version = "1.12", optional = true }
 
 [profile.release]
 codegen-units = 1
