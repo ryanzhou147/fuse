@@ -1,0 +1,17 @@
+[package]
+name = "fuse_web"
+version = "0.1.0"
+edition = "2021"
+description = "The game side of the in-browser demo (site/play): rules, bots and the true arena"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+fuse_core = { path = "../fuse_core", default-features = false }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"

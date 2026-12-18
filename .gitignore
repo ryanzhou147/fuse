@@ -13,3 +13,9 @@ __pycache__/
 /logs/
 fuse_core/target/
 node_modules/
+fuse_web/target/
+# the in-browser demo's build outputs (scripts/build_web.sh)
+/site/play/fuse.onnx
+/site/play/fuse_web.wasm
+/site/play/atlas.bin
+/site/play/meta.json

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/play/">  <!-- /play without the slash must load these files too -->
+<title>Play Fuse</title>
+<meta name="description" content="Play Bomberman inside a world model. The 31.5M-parameter model runs on your GPU in the browser.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/favicon.png">
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #000; color: #efefef; font: 15px/1.5 Inter, system-ui, sans-serif;
+  min-height: 100svh; padding: 16px; display: grid; justify-items: center; align-content: start;
+  gap: 10px; text-align: center; }
+a { color: inherit; }
+p { margin: 0; color: rgb(239 239 239 / 0.75); max-width: 60ch; }
+canvas { image-rendering: pixelated; display: block; background: #000; width: 100%; }
+#stage { position: relative; width: min(100%, calc((100svh - 140px) * 144 / 160)); container-type: inline-size; }
+#win { position: absolute; inset: 0; display: grid; place-content: center; padding: 16px;
+  background: rgb(0 0 0 / 0.45); }
+#win > div { display: grid; justify-items: center; gap: 8px; padding: clamp(8px, 3cqi, 18px) clamp(12px, 5cqi, 32px);
+  border-radius: 6px; background: rgb(0 0 0 / 0.88); border: 2px solid #f78200; }
+#win canvas { width: clamp(32px, 10cqi, 64px); }
+#who { font-size: clamp(16px, 7cqi, 44px); line-height: 1.1; color: #fff; }
+#why { font-size: clamp(12px, 3cqi, 15px); color: rgb(239 239 239 / 0.85); }
+progress { width: min(100%, 360px); accent-color: #efefef; }
+#load { display: grid; gap: 8px; justify-items: center; margin-top: 20vh; }
+#pads { position: absolute; inset: 0; pointer-events: none; }
+.pad { position: absolute; }
+.pad polygon, .pad circle { fill: rgb(40 40 40 / 0.6); stroke: rgb(0 0 0 / 0.8); stroke-width: 2; }
+.pad .on { fill: #fff; }
+.pad circle.on { fill: rgb(255 90 40); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<p id="h">Loading the model.</p>
+<div id="load"><progress id="bar" max="1" value="0"></progress><p id="what"></p></div>
+<div id="stage">
+  <canvas id="c" width="144" height="160" hidden></canvas>
+  <div id="pads"></div>
+  <div id="win" hidden><div><canvas id="head" width="16" height="16"></canvas><strong id="who"></strong><span id="why"></span></div></div>
+</div>
+<p id="s"></p>
+<script type="module" src="main.js?v=7"></script>
+</body>
+</html>
