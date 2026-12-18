@@ -540,6 +540,7 @@ fn a_careful_bot_escapes_its_bomb_when_the_margin_is_gone() {
         aggression: 0,
         kick_rate: 0.0,
         careful: true,
+        react: 0,
     };
     let mut rng = Rng::new(0, 1);
     for _ in 0..25 {
@@ -549,33 +550,110 @@ fn a_careful_bot_escapes_its_bomb_when_the_margin_is_gone() {
     assert!(s.bombs.is_empty() && s.alive[0]); // the blast is over and the bot lives
 }
 
-/// A bot on its own fresh range-1 bomb at (1, 3): the nearest safe cells, 2 cells away, are all
-/// in knockback reach, which pushes a bomber about 2 cells. The data bot runs to the first, (1,
-/// 1); a careful bot runs 3 cells, to (1, 6), out of reach.
+/// A bot on (1, 5) next to its own bomb on (1, 6), 14 ticks from going off, with wood on (1, 8)
+/// and (2, 5). A kick sends the bomb into the wood, it bounces back, and the bot cannot run the
+/// 13 ticks to (1, 3) in time. A data bot kicks; a careful bot runs at once and lives. Also in a
+/// free-for-all whose last other bomber stands in fire: its death ends the game, not the danger.
 #[test]
-fn a_careful_bot_escapes_out_of_knockback_reach() {
+fn a_careful_bot_does_not_kick_a_bomb_that_comes_back() {
     use crate::bots::{bot_actions, Style};
-    let cfg = Config {
-        wood_prob: 0.0,
-        ..Config::default()
-    };
-    let mut s = reset(&cfg, &mut Rng::new(0, 0));
-    for (i, c) in [(1, 15), (2, 11), (3, 7)] {
-        s.pos[i] = centre(15, c);
+    for last_two in [false, true] {
+        let cfg = Config {
+            wood_prob: 0.0,
+            free_for_all: last_two,
+            ..Config::default()
+        };
+        let mut s = reset(&cfg, &mut Rng::new(0, 0));
+        for (i, c) in [(1, 15), (2, 11), (3, 7)] {
+            s.pos[i] = centre(15, c);
+            s.alive[i] = !last_two || i == 1;
+        }
+        if last_two {
+            s.flame_life[15 * s.g + 15] = cfg.flame_life;
+        }
+        s.pos[0] = centre(1, 5);
+        s.board[s.g + 8] = WOOD;
+        s.board[2 * s.g + 5] = WOOD;
+        resting_bomb(&mut s, 1, 6, 0);
+        s.bombs[0].fuse = cfg.fuse - 14;
+        let style = |careful| Style {
+            epsilon: 0.0,
+            bomb_rate: 0.0,
+            aggression: 0,
+            kick_rate: 2.0, // a kick with a target always
+            careful,
+            react: 0,
+        };
+        let first = |careful| bot_actions(&s, &cfg, &[style(careful); A], &mut Rng::new(0, 1))[0];
+        assert_eq!(first(false), RIGHT);
+        let mut rng = Rng::new(0, 1);
+        for _ in 0..15 {
+            let a = bot_actions(&s, &cfg, &[style(true); A], &mut rng);
+            step(&mut s, &[a[0], STOP, STOP, STOP], &cfg);
+        }
+        assert!(s.bombs.is_empty() && s.alive[0], "last two: {last_two}");
     }
-    s.pos[0] = centre(1, 3);
-    resting_bomb(&mut s, 1, 3, 0);
-    s.bombs[0].pass[0] = true;
+}
+
+/// A bot boxed in by wood on (1, 1), on its own fresh bomb, dies at tick 50. The rollout must see
+/// it also in a free-for-all whose last other bomber stands in fire and ends the game at once.
+#[test]
+fn a_rollout_goes_on_after_the_game_ends() {
+    use crate::bots::survives;
+    for last_two in [false, true] {
+        let cfg = Config {
+            wood_prob: 0.0,
+            free_for_all: last_two,
+            ..Config::default()
+        };
+        let mut s = reset(&cfg, &mut Rng::new(0, 0));
+        s.board[s.g + 2] = WOOD;
+        s.board[2 * s.g + 1] = WOOD;
+        resting_bomb(&mut s, 1, 1, 0);
+        s.bombs[0].pass[0] = true;
+        for i in 1..A {
+            s.alive[i] = !last_two || i == 1;
+        }
+        if last_two {
+            s.flame_life[s.g + 15] = cfg.flame_life; // bomber 1 stands in fire on (1, 15)
+        }
+        assert!(!survives(&s, 0, &cfg, STOP), "last two: {last_two}");
+    }
+}
+
+/// No fire reaches a bot on (1, 5), but a bomb on (1, 3) goes off in 4 ticks and its knockback
+/// pushes the bot right, into the fire on (1, 6). The rollout must not stop on the fire-free cell.
+#[test]
+fn a_rollout_sees_knockback_into_fire() {
+    use crate::bots::survives;
+    let (mut s, cfg) = open();
+    let cfg = Config { fuse: 50, ..cfg };
+    s.pos[0] = centre(1, 5);
+    resting_bomb(&mut s, 1, 3, 1);
     s.bombs[0].range = 1;
-    let style = |careful| Style {
-        epsilon: 0.0,
-        bomb_rate: 0.0,
-        aggression: 0,
-        kick_rate: 0.0,
-        careful,
-    };
-    let first = |careful| bot_actions(&s, &cfg, &[style(careful); A], &mut Rng::new(0, 1))[0];
-    assert_eq!((first(false), first(true)), (LEFT, RIGHT));
+    s.bombs[0].fuse = cfg.fuse - 4;
+    for c in [6, 7] {
+        s.flame_life[s.g + c] = cfg.flame_life;
+    }
+    assert!(!survives(&s, 0, &cfg, STOP));
+}
+
+/// A bot boxed in on (1, 3); a kicked bomb slides right from (1, 5), bounces off wood on (1, 7)
+/// and comes back to (1, 5). The cell plan puts it on (1, 6), out of range 2. The rollout must not
+/// stop while a bomb moves.
+#[test]
+fn a_rollout_waits_for_a_sliding_bomb() {
+    use crate::bots::survives;
+    let (mut s, cfg) = open();
+    let cfg = Config { fuse: 50, ..cfg };
+    s.pos[0] = centre(1, 3);
+    for cell in [s.g + 2, 2 * s.g + 3, s.g + 7] {
+        s.board[cell] = WOOD;
+    }
+    resting_bomb(&mut s, 1, 5, 1);
+    s.bombs[0].vx = KICK_SPEED;
+    s.bombs[0].fuse = cfg.fuse - 20;
+    assert!(!survives(&s, 0, &cfg, STOP));
 }
 
 /// Fire burns on (1, 4) next to a bot at (1, 3). A data bot that acts at random sometimes walks
@@ -593,10 +671,86 @@ fn a_careful_bot_takes_no_random_step_into_fire() {
             aggression: 0,
             kick_rate: 0.0,
             careful,
+            react: 0,
         };
         (0..200)
             .filter(|&k| bot_actions(&s, &cfg, &[style; A], &mut Rng::new(k, 1))[0] == RIGHT)
             .count()
     };
     assert!(right(false) > 0 && right(true) == 0);
+}
+
+#[test]
+fn a_free_for_all_ends_when_one_bomber_is_left() {
+    let (mut s, cfg) = open();
+    let cfg = Config {
+        free_for_all: true,
+        ..cfg
+    };
+    s.alive[1] = false;
+    s.alive[3] = false; // a team is out, but 2 bombers are left
+    assert!(!tick(&mut s, &IDLE, false, &cfg).done);
+    s.alive[2] = false;
+    assert!(tick(&mut s, &IDLE, false, &cfg).done);
+}
+
+/// Bombers 0 and 2 (a team) are the last two, in one open row. With teams the bot has no target
+/// (no wood, no item, no enemy) and stops; in a free-for-all it walks to bomber 2.
+#[test]
+fn in_a_free_for_all_a_bot_hunts_every_other_bomber() {
+    use crate::bots::{bot_actions, Style};
+    let (mut s, cfg) = open();
+    s.alive[1] = false;
+    s.alive[3] = false;
+    s.pos[0] = centre(1, 1);
+    s.pos[2] = centre(1, 7);
+    let style = Style {
+        epsilon: 0.0,
+        bomb_rate: 1.0,
+        aggression: 0,
+        kick_rate: 0.0,
+        careful: true,
+        react: 0,
+    };
+    let act = |cfg: &Config| bot_actions(&s, cfg, &[style; A], &mut Rng::new(0, 1))[0];
+    assert_eq!(act(&cfg), STOP);
+    let ffa = Config {
+        free_for_all: true,
+        ..cfg.clone()
+    };
+    assert_eq!(act(&ffa), RIGHT);
+}
+
+/// A bomb lies on (2, 3), next to a bot on (1, 3). A bot that reacts in 16 ticks acts as on an
+/// empty board while bomber 1's bomb is new, and sees it at 16 ticks old. It sees its own new
+/// bomb at once.
+#[test]
+fn a_slow_bot_sees_the_new_bomb_of_another_bomber_late() {
+    use crate::bots::{bot_actions, Style};
+    let (mut s, cfg) = open();
+    s.pos[0] = centre(1, 3);
+    let empty = s.clone();
+    let bomb = |age, owner| {
+        let mut b = empty.clone();
+        resting_bomb(&mut b, 2, 3, owner);
+        b.bombs[0].fuse = age;
+        b
+    };
+    let act = |s: &State, react| {
+        let style = Style {
+            epsilon: 0.0,
+            bomb_rate: 0.0,
+            aggression: 0,
+            kick_rate: 0.0,
+            careful: true,
+            react,
+        };
+        bot_actions(s, &cfg, &[style; A], &mut Rng::new(0, 1))[0]
+    };
+    let (new, old, own) = (bomb(15, 1), bomb(16, 1), bomb(0, 0));
+    assert_ne!(act(&new, 0), act(&empty, 0)); // a bot that sees the bomb runs from it
+    assert_eq!(act(&new, 16), act(&empty, 16));
+    assert_eq!(act(&old, 16), act(&old, 0));
+    assert_eq!(act(&own, 16), act(&own, 0));
+    assert_ne!(act(&own, 0), act(&empty, 0));
 }

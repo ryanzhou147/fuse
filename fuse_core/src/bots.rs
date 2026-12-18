@@ -4,6 +4,7 @@
 //! often it acts at random, bombs, hunts and kicks, so the data has many ways of playing.
 
 use crate::game::{Rng, A, BOMB, DOWN, LEFT, NO_ITEM, PASSAGE, RIGHT, STOP, TEAM, UP, WOOD};
+use crate::rules::tick;
 use crate::state::*;
 use std::collections::VecDeque;
 
@@ -24,9 +25,14 @@ pub struct Style {
     pub aggression: i32,
     /// Chance to kick a bomb at an enemy in line.
     pub kick_rate: f64,
-    /// Live play: only safe random steps, escapes out of reach of knockback when it can, and an
-    /// escape with no margin when none has one. Off for the bots that play the training data.
+    /// Live play: only safe random steps, only actions that a rollout of the real rules survives
+    /// (`survives`), and an escape with no margin when none has one. Off for the bots that play
+    /// the training data.
     pub careful: bool,
+    /// Ticks before the bot sees a bomb of another bomber: a slower bot that a trap can catch.
+    /// It also walks into (and kicks) the bombs it does not see, a large part of the gain. Bots
+    /// act on even ticks, so use an even value. 0 for the bots that play the training data.
+    pub react: i32,
 }
 
 pub fn sample_style(rng: &mut Rng) -> Style {
@@ -36,6 +42,16 @@ pub fn sample_style(rng: &mut Rng) -> Style {
         aggression: rng.below(8) as i32,
         kick_rate: rng.uniform(0.2, 1.0),
         careful: false,
+        react: 0,
+    }
+}
+
+/// A live-play bot: the next random style, careful, and slow to see the bombs of others.
+pub fn live_style(rng: &mut Rng) -> Style {
+    Style {
+        careful: true,
+        react: 16, // 0.8 s: a person kills 1.6x as many bots
+        ..sample_style(rng)
     }
 }
 
@@ -180,11 +196,10 @@ fn search_with(
     out
 }
 
-/// First move to the nearest reached cell that no fire will touch and that is not in `avoid`
-/// (empty: none), if any.
-fn escape(s: &State, reach: &[Option<(i8, i32)>], fire: &[i32], avoid: &[bool]) -> Option<i8> {
+/// First move to the nearest reached cell that no fire will touch, if any.
+fn escape(s: &State, reach: &[Option<(i8, i32)>], fire: &[i32]) -> Option<i8> {
     (0..s.g * s.g)
-        .filter(|&cell| fire[cell] == NEVER && !avoid.get(cell).copied().unwrap_or(false))
+        .filter(|&cell| fire[cell] == NEVER)
         .filter_map(|cell| reach[cell])
         .min_by_key(|&(_, t)| t)
         .map(|(a, _)| a)
@@ -223,13 +238,61 @@ fn can_lay(s: &State, i: usize, r: usize, c: usize) -> bool {
 /// Can bomber i escape a bomb it lays at (r, c)?
 fn escapes_own(s: &State, i: usize, cfg: &Config, r: usize, c: usize) -> bool {
     let fire2 = fire_times(s, cfg, Some((r, c, s.range[i])));
-    escape(s, &search(s, i, &fire2, cfg), &fire2, &[]).is_some()
+    escape(s, &search(s, i, &fire2, cfg), &fire2).is_some()
+}
+
+/// The careful escape. The margin shrinks while a bot lays a bomb or crosses a cell (arrival
+/// counts from the cell centre), so a plan that passed can fail later: then run with no margin.
+fn flee(
+    s: &State,
+    i: usize,
+    cfg: &Config,
+    fire: &[i32],
+    reach: &[Option<(i8, i32)>],
+) -> Option<i8> {
+    escape(s, reach, fire).or_else(|| escape(s, &search_with(s, i, fire, cfg, 0), fire))
+}
+
+/// Steps a careful bot looks ahead: a fuse, the flame and the slide of a kicked bomb.
+const LOOK: usize = 40;
+
+/// Does bomber i live if it takes action `a` now and then only flees, while the others stand
+/// still? The rollout runs the real rules, so it sees the bounces, chains and knockback that the
+/// cell plan misses (a kicked bomb that comes back was the top cause of own-bomb deaths).
+pub(crate) fn survives(s: &State, i: usize, cfg: &Config, a: i8) -> bool {
+    let mut t = s.clone();
+    let mut acts = [STOP; A];
+    acts[i] = a;
+    for _ in 0..LOOK {
+        // Ticks, not rules::step, which stops at `done`: the others stand still, so they die in
+        // blasts they would leave, and the rollout must go on.
+        for k in 0..TICKS_PER_STEP {
+            tick(&mut t, &acts, k == 0, cfg);
+        }
+        if !t.alive[i] || t.tick >= cfg.max_ticks {
+            return t.alive[i];
+        }
+        let fire = fire_times(&t, cfg, None);
+        let (r, c) = cell_of(t.pos[i]);
+        let cell = r * t.g + c;
+        let calm = t.push[i] == [0, 0] && !t.bombs.iter().any(|b| b.moving());
+        if calm && fire[cell] == NEVER && !knock_zone(&t)[cell] {
+            return true;
+        }
+        acts[i] = flee(&t, i, cfg, &fire, &search(&t, i, &fire, cfg)).unwrap_or(STOP);
+    }
+    true
+}
+
+/// Is bomber j a live enemy of bomber i: another team, or anyone else in a free-for-all?
+fn enemy(s: &State, cfg: &Config, i: usize, j: usize) -> bool {
+    s.alive[j] && j != i && (cfg.free_for_all || TEAM[j] != TEAM[i])
 }
 
 /// Does a bomb at (r, c) with this range hit an enemy of bomber i or wood?
-fn bomb_hits(s: &State, i: usize, r: usize, c: usize, range: i8) -> bool {
+fn bomb_hits(s: &State, cfg: &Config, i: usize, r: usize, c: usize, range: i8) -> bool {
     let enemies: Vec<(usize, usize)> = (0..A)
-        .filter(|&j| s.alive[j] && TEAM[j] != TEAM[i])
+        .filter(|&j| enemy(s, cfg, i, j))
         .map(|j| cell_of(s.pos[j]))
         .collect();
     for (_, dr, dc) in MOVES {
@@ -269,7 +332,7 @@ fn kick_move(s: &State, i: usize, cfg: &Config, at_wood: bool) -> Option<i8> {
             if s.board[nr * s.g + nc] != PASSAGE {
                 break;
             }
-            if (0..A).any(|j| s.alive[j] && TEAM[j] != TEAM[i] && cell_of(s.pos[j]) == (nr, nc)) {
+            if (0..A).any(|j| enemy(s, cfg, i, j) && cell_of(s.pos[j]) == (nr, nc)) {
                 return Some(a);
             }
         }
@@ -279,10 +342,16 @@ fn kick_move(s: &State, i: usize, cfg: &Config, at_wood: bool) -> Option<i8> {
 
 /// First move toward the nearest target: an item, a cell next to wood, or an enemy (whose
 /// distance counts `aggression` cells less).
-fn walk(s: &State, i: usize, reach: &[Option<(i8, i32)>], style: &Style) -> Option<i8> {
+fn walk(
+    s: &State,
+    cfg: &Config,
+    i: usize,
+    reach: &[Option<(i8, i32)>],
+    style: &Style,
+) -> Option<i8> {
     let g = s.g;
     let enemy_cells: Vec<usize> = (0..A)
-        .filter(|&j| s.alive[j] && TEAM[j] != TEAM[i])
+        .filter(|&j| enemy(s, cfg, i, j))
         .map(|j| {
             let (r, c) = cell_of(s.pos[j]);
             r * g + c
@@ -320,6 +389,10 @@ fn walk(s: &State, i: usize, reach: &[Option<(i8, i32)>], style: &Style) -> Opti
 }
 
 fn bot_action(s: &State, i: usize, cfg: &Config, style: &Style, rng: &mut Rng) -> i8 {
+    let mut seen = s.clone(); // the state as the bot sees it: no new bombs of other bombers
+    seen.bombs
+        .retain(|b| b.owner as usize == i || b.fuse >= style.react);
+    let s = &seen;
     let random = rng.f64() < style.epsilon;
     let (r, c) = cell_of(s.pos[i]);
     let fire = fire_times(s, cfg, None);
@@ -327,6 +400,7 @@ fn bot_action(s: &State, i: usize, cfg: &Config, style: &Style, rng: &mut Rng) -
     if random && !style.careful {
         return rng.below(6) as i8;
     }
+    let ok = |a: i8| !style.careful || survives(s, i, cfg, a);
     let reach = search(s, i, &fire, cfg);
     if random && !danger {
         // A careful bot takes a random step only into a cell it can reach safely, and lays a
@@ -339,47 +413,47 @@ fn bot_action(s: &State, i: usize, cfg: &Config, style: &Style, rng: &mut Rng) -
             }
             None => a != BOMB || (can_lay(s, i, r, c) && escapes_own(s, i, cfg, r, c)),
         };
-        if safe {
+        if safe && ok(a) {
             return a;
         }
     }
     if danger {
         // A bomb next to the bot can be kicked away at a target, which is also an escape.
         if rng.f64() < style.kick_rate / 2.0 {
-            if let Some(a) = kick_move(s, i, cfg, true) {
+            if let Some(a) = kick_move(s, i, cfg, true).filter(|&a| ok(a)) {
                 return a;
             }
         }
         if !style.careful {
-            return escape(s, &reach, &fire, &[]).unwrap_or_else(|| rng.below(5) as i8);
+            return escape(s, &reach, &fire).unwrap_or_else(|| rng.below(5) as i8);
         }
-        // Out of knockback reach first. The margin shrinks while a bot lays a bomb or crosses a
-        // cell (arrival counts from the cell centre), so a plan that passed can fail later: then
-        // run with no margin.
-        let (zone, bare) = (knock_zone(s), search_with(s, i, &fire, cfg, 0));
-        return [
-            (&reach, &zone[..]),
-            (&reach, &[][..]),
-            (&bare, &zone[..]),
-            (&bare, &[][..]),
-        ]
-        .iter()
-        .find_map(|(m, z)| escape(s, m, &fire, z))
-        .unwrap_or_else(|| rng.below(5) as i8);
+        // The plan if its rollout lives, else the first move whose rollout lives.
+        let plan = flee(s, i, cfg, &fire, &reach);
+        return plan
+            .into_iter()
+            .chain([STOP, UP, DOWN, LEFT, RIGHT])
+            .find(|&a| survives(s, i, cfg, a))
+            .or(plan)
+            .unwrap_or_else(|| rng.below(5) as i8);
     }
     if can_lay(s, i, r, c)
-        && bomb_hits(s, i, r, c, s.range[i])
+        && bomb_hits(s, cfg, i, r, c, s.range[i])
         && rng.f64() < style.bomb_rate
         && escapes_own(s, i, cfg, r, c)
+        && ok(BOMB)
     {
         return BOMB;
     }
     if rng.f64() < style.kick_rate {
-        if let Some(a) = kick_move(s, i, cfg, rng.f64() < 0.5) {
+        if let Some(a) = kick_move(s, i, cfg, rng.f64() < 0.5).filter(|&a| ok(a)) {
             return a;
         }
     }
-    walk(s, i, &reach, style).unwrap_or(STOP)
+    let a = walk(s, cfg, i, &reach, style).unwrap_or(STOP);
+    [a, STOP, UP, DOWN, LEFT, RIGHT]
+        .into_iter()
+        .find(|&a| ok(a))
+        .unwrap_or(STOP)
 }
 
 /// Actions of the four bombers of one game. Dead bombers get STOP.

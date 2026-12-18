@@ -27,6 +27,9 @@ pub struct Config {
     pub wood_prob: f64,
     pub item_prob: f64,
     pub max_ticks: i32,
+    /// Every bomber against every other: the game ends when one bomber or none is left. Off: two
+    /// teams (game::TEAM), as in the training data.
+    pub free_for_all: bool,
 }
 
 impl Default for Config {
@@ -42,6 +45,7 @@ impl Default for Config {
             wood_prob: 0.55,
             item_prob: 0.5,
             max_ticks: 1800,
+            free_for_all: false,
         }
     }
 }

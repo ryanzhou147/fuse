@@ -24,11 +24,15 @@ def bomber_sprites(device) -> tuple[torch.Tensor, torch.Tensor]:
 
 
 def find_bombers(
-    arena: torch.Tensor, last: torch.Tensor, sprites, reach: torch.Tensor | None = None
+    arena: torch.Tensor,
+    last: torch.Tensor,
+    sprites,
+    reach: torch.Tensor | None = None,
+    miss: float = MISS,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """arena (B, S, S, 3) uint8, last (B, 4, 2) px (x, y) -> the new px (B, 4, 2) and found (B, 4):
     the best place of each seat's sprite within reach (B, 4) px of its last place (default
-    SEARCH). A seat whose best error is above MISS (dead, or hidden) keeps its last place."""
+    SEARCH). A seat whose best error is above miss (dead, or hidden) keeps its last place."""
     rgb, mask = sprites
     b, side = arena.shape[:2]
     reach = torch.full(last.shape[:2], SEARCH, device=last.device) if reach is None else reach
@@ -56,7 +60,7 @@ def find_bombers(
     best, where = torch.where(near, err, torch.inf).flatten(2).min(-1)
     n = 2 * r + 1
     move = torch.stack([where % n, where // n], -1) - r
-    found = best <= MISS
+    found = best <= miss
     return torch.where(found[..., None], last + move, last), found
 
 

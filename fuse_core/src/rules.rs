@@ -14,7 +14,7 @@ pub struct Events {
     pub picked: [i8; A],
     pub kicks: [i32; A],
     pub done: bool,
-    /// Winning team, -1 for no winner or a draw.
+    /// Winning team, -1 for no winner, a draw or a free-for-all.
     pub winner: i8,
 }
 
@@ -428,6 +428,10 @@ pub fn tick(s: &mut State, actions: &[i8; A], first: bool, cfg: &Config) -> Even
         }
     }
     s.tick += 1;
+    if cfg.free_for_all {
+        ev.done = s.alive.iter().filter(|&&a| a).count() <= 1 || s.tick >= cfg.max_ticks;
+        return ev;
+    }
     let team_alive = |t| (0..A).any(|i| TEAM[i] == t && s.alive[i]);
     let (a0, a1) = (team_alive(0), team_alive(1));
     ev.done = !a0 || !a1 || s.tick >= cfg.max_ticks;

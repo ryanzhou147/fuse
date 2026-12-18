@@ -2,9 +2,9 @@
 //! styles and actions) and replay one game tick by tick for drawing.
 //! shortcut: the default rules only; pass a config dict when other rules are needed.
 
-use crate::bots::{bot_actions, sample_style, Style};
+use crate::bots::{bot_actions, live_style, sample_style, Style};
 use crate::game::{Rng, A, NUM_ACTIONS, STOP};
-use crate::rules::{step, tick};
+use crate::rules::{step, tick, Events};
 use crate::state::{reset, Config, State, TICKS_PER_STEP};
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
@@ -102,6 +102,12 @@ pub fn play<'py>(py: Python<'py>, games: u64, seed: u64) -> PyResult<Bound<'py, 
     Ok(out)
 }
 
+/// Does this tick end the game? A free-for-all ends on the clock only, as fuse_web's Live: the page
+/// plays on after one bomber or none is left, so the blast that decided the round shows.
+fn ends(ev: &Events, s: &State, cfg: &Config) -> bool {
+    ev.done && (!cfg.free_for_all || s.tick >= cfg.max_ticks)
+}
+
 #[derive(Default)]
 struct Frames {
     board: Vec<i8>,
@@ -139,12 +145,15 @@ impl Frames {
 }
 
 /// Every tick of one game from its seed and actions (steps, 4) i8: a dict of (T, ...) arrays
-/// in the frame layout of `bomberwm.env.views`, from the start state to the last tick.
+/// in the frame layout of `bomberwm.env.views`, from the start state to the last tick, or to the
+/// end of the game (`ends`). Live play sets free_for_all (Config.free_for_all).
 #[pyfunction]
+#[pyo3(signature = (seed, actions, free_for_all=false))]
 pub fn replay<'py>(
     py: Python<'py>,
     seed: u64,
     actions: PyReadonlyArray2<'py, i8>,
+    free_for_all: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     let a = actions.as_slice()?;
     if actions.shape()[1] != A || a.iter().any(|&x| !(0..NUM_ACTIONS).contains(&x)) {
@@ -152,7 +161,10 @@ pub fn replay<'py>(
             "actions must be (steps, 4) int8 in [0, 6)",
         ));
     }
-    let cfg = Config::default();
+    let cfg = Config {
+        free_for_all,
+        ..Config::default()
+    };
     let mut s = reset(&cfg, &mut Rng::new(seed, 0));
     let mut f = Frames::default();
     f.record(&s, &cfg);
@@ -161,7 +173,7 @@ pub fn replay<'py>(
         for t in 0..TICKS_PER_STEP {
             let ev = tick(&mut s, &act, t == 0, &cfg);
             f.record(&s, &cfg);
-            if ev.done {
+            if ends(&ev, &s, &cfg) {
                 break 'game;
             }
         }
@@ -192,14 +204,16 @@ pub fn replay<'py>(
 }
 
 /// The rule bots' actions (4,) i8 for the next step of the game that `seed` and `actions`
-/// (steps, 4) i8 play, with that game's bot styles (as `play`, but careful), and whether that
-/// game is over. For live play: the bombers that no person controls. Dead bombers and a finished
-/// game get STOP.
+/// (steps, 4) i8 play, with that game's live bot styles (bots::live_style), and whether that
+/// game is over (`ends`). For live play: the bombers that no person controls. Dead bombers and a finished
+/// game get STOP. Live play sets free_for_all (Config.free_for_all).
 #[pyfunction]
+#[pyo3(signature = (seed, actions, free_for_all=false))]
 pub fn bots<'py>(
     py: Python<'py>,
     seed: u64,
     actions: PyReadonlyArray2<'py, i8>,
+    free_for_all: bool,
 ) -> PyResult<(Bound<'py, PyArray1<i8>>, bool)> {
     let a = actions.as_slice()?;
     if actions.shape()[1] != A || a.iter().any(|&x| !(0..NUM_ACTIONS).contains(&x)) {
@@ -207,18 +221,21 @@ pub fn bots<'py>(
             "actions must be (steps, 4) int8 in [0, 6)",
         ));
     }
-    let cfg = Config::default();
+    let cfg = Config {
+        free_for_all,
+        ..Config::default()
+    };
     let mut s = reset(&cfg, &mut Rng::new(seed, 0));
     let styles: [Style; A] = {
         let mut rng = Rng::new(seed, 1);
-        std::array::from_fn(|_| Style {
-            careful: true, // live play: safer bots, see Style.careful
-            ..sample_style(&mut rng)
-        })
+        std::array::from_fn(|_| live_style(&mut rng))
     };
     for row in a.chunks(A) {
-        if step(&mut s, &row.try_into().unwrap(), &cfg).done {
-            return Ok((PyArray1::from_vec(py, vec![STOP; A]), true));
+        let row: [i8; A] = row.try_into().unwrap();
+        for t in 0..TICKS_PER_STEP {
+            if ends(&tick(&mut s, &row, t == 0, &cfg), &s, &cfg) {
+                return Ok((PyArray1::from_vec(py, vec![STOP; A]), true));
+            }
         }
     }
     // A new stream per step: the same game state always gets the same bot actions.
