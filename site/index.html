@@ -9,37 +9,34 @@
 <meta property="og:url" content="https://fuse-world-model.vercel.app/">
 <meta property="og:title" content="Fuse: Bomberman drawn by a world model">
 <meta property="og:description" content="Four bots play Bomberman. A 31.5M-parameter world model draws all four players' views from their button presses.">
-<meta property="og:image" content="https://fuse-world-model.vercel.app/og.png">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Four Bomberman player views drawn by the world model">
+<meta property="og:image" content="https://fuse-world-model.vercel.app/og.png?v=2">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="The Fuse web page: the title, and the 4 player views of a game">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Fuse: Bomberman drawn by a world model">
 <meta name="twitter:description" content="Four bots play Bomberman. A 31.5M-parameter world model draws all four players' views from their button presses.">
-<meta name="twitter:image" content="https://fuse-world-model.vercel.app/og.png">
-<meta name="twitter:image:alt" content="Four Bomberman player views drawn by the world model">
+<meta name="twitter:image" content="https://fuse-world-model.vercel.app/og.png?v=2">
+<meta name="twitter:image:alt" content="The Fuse web page: the title, and the 4 player views of a game">
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="/favicon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/style.css?v=3">
 </head>
 <body>
 <main>
   <section class="intro">
     <h1>FUSE</h1>
-    <p class="sub">A multiplayer world model of Bomberman</p>
-    <p>Four players, one 31.5M-parameter model. It draws every player's view in real time at
-      20 fps from the keys that the players press. When it loses your bomber, it starts again
-      from the real game.</p>
+    <p class="sub">31.5M-parameter multiplayer world model of Bomberman</p>
+    <p class="links"><a href="https://github.com/ryanzhou147/fuse">Code</a></p>
   </section>
   <section class="demo" id="demo">
-    <video src="media/sample.mp4" poster="media/sample.jpg" autoplay muted loop playsinline
-      aria-label="A recorded sample: the four players' views, drawn by the model"></video>
+    <video src="media/sample.mp4?v=2" poster="media/sample.jpg?v=2" autoplay muted loop playsinline
+      aria-label="Five bot highlights: the four players' views, after the game fixes them"></video>
     <div class="live" id="live" hidden>
-      <a class="play" id="play" href="https://ryan.moose-smelt.ts.net:8443/">Play</a>
-      <p id="seats"></p>
+      <a class="play" id="play" href="/play/">Play</a>
     </div>
   </section>
 </main>

@@ -19,11 +19,15 @@ main {
 
 h1 { margin: 0; font: 700 34px/1.2 "IBM Plex Mono", monospace; letter-spacing: 0.04em; }
 
-.sub { margin: 4px 0 20px; font: 15px/1.5 "IBM Plex Mono", monospace; color: rgb(239 239 239 / 0.6); }
+.sub { margin: 4px 0 0; font: 15px/1.5 "IBM Plex Mono", monospace; color: rgb(239 239 239 / 0.6); }
 
-.intro p:last-child { margin: 0; max-width: 34ch; }
+.links { margin: 12px 0 0; display: flex; gap: 20px; font: 15px/1.5 "IBM Plex Mono", monospace; }
 
-/* the sample's frame: 4 views of 144 x 160 with lines, at 4x (tools/record_demo.py) */
+.links a { color: #efefef; text-underline-offset: 4px; }
+
+.links a:hover, .links a:focus-visible { color: #fff; text-decoration-thickness: 2px; }
+
+/* the sample's frame: 4 views of 144 x 160 with lines, at 4x */
 .demo {
   position: relative;
   justify-self: center;
@@ -61,9 +65,6 @@ video { display: block; width: 100%; aspect-ratio: 1168 / 1296; background: #000
 .play:hover, .play:focus-visible { background: #efefef; color: #000; outline: none; }
 
 .play[hidden] { display: none; }
-
-#seats { margin: 0; padding: 2px 10px; font-size: 15px; color: rgb(239 239 239 / 0.85);
-  background: rgb(0 0 0 / 0.75); }
 
 @media (min-width: 900px) {
   main { grid-template-columns: 340px 1fr; align-items: center; gap: 40px; }
